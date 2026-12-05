@@ -59,7 +59,7 @@ jobs:
           cache-all-crates: "true"
 
       - name: Build
-        run: cargo build --release -p phira --target aarch64-apple-ios
+        run: cargo rustc --release -p phira --target aarch64-apple-ios --crate-type staticlib
 
       - name: Collect artifacts
         run: |
