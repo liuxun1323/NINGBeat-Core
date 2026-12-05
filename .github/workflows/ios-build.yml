@@ -99,6 +99,10 @@ jobs:
           cache-all-crates: "true"
 
       - name: Build phira-main (iOS arm64)
+        env:
+          # aws-lc 的汇编引用 ___chkstk_darwin（大栈帧探针），iOS 链接默认拒绝未定义符号，
+          # 放行为动态查找，运行时由 libSystem 提供
+          RUSTFLAGS: "-C link-arg=-Wl,-U,___chkstk_darwin"
         run: cargo build --release --locked -p phira-main --target aarch64-apple-ios
 
       - name: Assemble NINGBeat.app
