@@ -214,14 +214,13 @@ async fn direct_game_scene(path: &str) -> Result<Box<dyn Scene>> {
 #[cfg(target_os = "windows")]
 #[cfg(target_os = "windows")]
 fn hide_host_surfaces(parent: *mut std::ffi::c_void, self_hwnd: *mut std::ffi::c_void) {
-    use std::{ffi::c_void, sync::atomic::{AtomicUsize, Ordering}};
+    use std::{
+        ffi::c_void,
+        sync::atomic::{AtomicUsize, Ordering},
+    };
 
     extern "system" {
-        fn EnumChildWindows(
-            parent: *mut c_void,
-            cb: extern "system" fn(*mut c_void, isize) -> i32,
-            param: isize,
-        ) -> i32;
+        fn EnumChildWindows(parent: *mut c_void, cb: extern "system" fn(*mut c_void, isize) -> i32, param: isize) -> i32;
         fn GetClassNameW(hwnd: *mut c_void, buf: *mut u16, max: i32) -> i32;
         fn ShowWindow(hwnd: *mut c_void, cmd: i32) -> i32;
     }
@@ -303,14 +302,15 @@ fn embed_in_parent_window() {
     const SWP_SHOWWINDOW: u32 = 0x0040;
 
     unsafe {
-        SetWindowLongPtrW(
-            hwnd,
-            GWL_STYLE,
-            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
-        );
+        SetWindowLongPtrW(hwnd, GWL_STYLE, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN);
         SetParent(hwnd, parent as Hwnd);
 
-        let mut client = Rect { left: 0, top: 0, right: 0, bottom: 0 };
+        let mut client = Rect {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
         GetClientRect(parent as Hwnd, &mut client);
 
         let rect = std::env::var("NINGBEAT_EMBED_RECT")
@@ -343,7 +343,12 @@ fn embed_in_parent_window() {
             let mut last = (base_w, base_h);
             loop {
                 std::thread::sleep(std::time::Duration::from_millis(16));
-                let mut client = Rect { left: 0, top: 0, right: 0, bottom: 0 };
+                let mut client = Rect {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                };
                 let ok = unsafe { GetClientRect(parent_raw as Hwnd, &mut client) };
                 if ok == 0 {
                     continue;
@@ -544,8 +549,7 @@ async fn the_main() -> Result<()> {
 
 fn build_global_window_conf() -> Conf {
     let mut conf = build_conf();
-    conf.window_title =
-        std::env::var("NINGBEAT_WINDOW_TITLE").unwrap_or_else(|_| "NING Beat Game".to_owned());
+    conf.window_title = std::env::var("NINGBEAT_WINDOW_TITLE").unwrap_or_else(|_| "NING Beat Game".to_owned());
     conf.icon = Some(miniquad::conf::Icon {
         small: *include_bytes!("../icon/small"),
         medium: *include_bytes!("../icon/medium"),

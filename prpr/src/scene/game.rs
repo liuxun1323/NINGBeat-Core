@@ -52,11 +52,10 @@ use inner::*;
 const WAIT_TIME: f64 = 0.5;
 const AFTER_TIME: f64 = 0.7;
 
-
 /* ---------------- NING Beat：悬浮歌词（画在背景层、音块之下，随节拍律动） ----------------
-   宿主通过环境变量 NINGBEAT_LYRICS=<json 路径> 传入 [{t,end,text}]。
-   实现：走与 HUD 完全相同的 UI 文字路径（方向必然正确），用 ui.transform 矩阵做
-   节拍缩放脉冲 + 轻微旋转/透视剪切，配合上下浮动，模拟 3D 悬浮感。 */
+宿主通过环境变量 NINGBEAT_LYRICS=<json 路径> 传入 [{t,end,text}]。
+实现：走与 HUD 完全相同的 UI 文字路径（方向必然正确），用 ui.transform 矩阵做
+节拍缩放脉冲 + 轻微旋转/透视剪切，配合上下浮动，模拟 3D 悬浮感。 */
 
 #[derive(Deserialize)]
 struct NingbeatLyric {
@@ -68,7 +67,7 @@ struct NingbeatLyric {
 }
 
 thread_local! {
-    static NB_LYRICS: RefCell<Option<Vec<NingbeatLyric>>> = RefCell::new(None);
+    static NB_LYRICS: RefCell<Option<Vec<NingbeatLyric>>> = const { RefCell::new(None) };
 }
 
 const NB_LYRIC_ALPHA: f32 = 0.72;
@@ -94,10 +93,7 @@ fn ningbeat_render_lyrics(
             }
         }
         NB_LYRICS.with(|c| *c.borrow_mut() = Some(list));
-        debug!(
-            "ningbeat lyrics loaded: {}",
-            NB_LYRICS.with(|c| c.borrow().as_ref().map(|v| v.len()).unwrap_or(0))
-        );
+        debug!("ningbeat lyrics loaded: {}", NB_LYRICS.with(|c| c.borrow().as_ref().map(|v| v.len()).unwrap_or(0)));
     }
     let Some(current) = NB_LYRICS.with(|c| {
         c.borrow()
@@ -601,132 +597,131 @@ impl GameScene {
                     .color(dim)
                     .draw();
             } else {
+                let legacy_aui = !res.info.use_attach_ui_fix.unwrap_or_default();
+                let unit_h = if legacy_aui { ui.text("0").measure_using(&PGR_FONT).h } else { 0. };
 
-            let legacy_aui = !res.info.use_attach_ui_fix.unwrap_or_default();
-            let unit_h = if legacy_aui { ui.text("0").measure_using(&PGR_FONT).h } else { 0. };
-
-            // score
-            let h = 0.07;
-            let score_top = top + eps * 2.2 - (1. - p) * 0.4;
-            let score_right = 1. - margin;
-            let score = format!("{:07}", self.judge.score());
-            let scale_point = legacy_aui.then(|| {
-                let ct = ui.text(&score).size(0.8).measure_using(&PGR_FONT).center();
-                (score_right - ct.x, score_top + ct.y)
-            });
-            self.chart
-                .with_element(ui, res, UIElement::Score, scale_point, (score_right, score_top), |ui, c| {
-                    ui.text(&score)
-                        .pos(score_right, score_top)
-                        .anchor(1., 0.)
-                        .size(0.8)
-                        .color(c)
-                        .draw_using(&PGR_FONT);
-                    if res.config.show_acc {
-                        ui.text(format!("{:05.2}%", self.judge.real_time_accuracy() * 100.))
-                            .pos(1. - margin, score_top + h)
-                            .anchor(1., 0.)
-                            .size(0.4)
-                            .color(Color { a: c.a * 0.7, ..c })
-                            .draw_using(&PGR_FONT);
-                    }
+                // score
+                let h = 0.07;
+                let score_top = top + eps * 2.2 - (1. - p) * 0.4;
+                let score_right = 1. - margin;
+                let score = format!("{:07}", self.judge.score());
+                let scale_point = legacy_aui.then(|| {
+                    let ct = ui.text(&score).size(0.8).measure_using(&PGR_FONT).center();
+                    (score_right - ct.x, score_top + ct.y)
                 });
+                self.chart
+                    .with_element(ui, res, UIElement::Score, scale_point, (score_right, score_top), |ui, c| {
+                        ui.text(&score)
+                            .pos(score_right, score_top)
+                            .anchor(1., 0.)
+                            .size(0.8)
+                            .color(c)
+                            .draw_using(&PGR_FONT);
+                        if res.config.show_acc {
+                            ui.text(format!("{:05.2}%", self.judge.real_time_accuracy() * 100.))
+                                .pos(1. - margin, score_top + h)
+                                .anchor(1., 0.)
+                                .size(0.4)
+                                .color(Color { a: c.a * 0.7, ..c })
+                                .draw_using(&PGR_FONT);
+                        }
+                    });
 
-            self.chart.with_element(
-                ui,
-                res,
-                UIElement::Pause,
-                legacy_aui.then(|| (pause_center.x, pause_center.y)),
-                (pause_center.x - pause_w * 1.5, pause_center.y - pause_h / 2.),
-                |ui, c| {
-                    let mut r = Rect::new(pause_center.x - pause_w * 1.5, pause_center.y - pause_h / 2., pause_w, pause_h);
-                    ui.fill_rect(r, c);
-                    r.x += pause_w * 2.;
-                    ui.fill_rect(r, c);
-                },
-            );
-            if self.judge.combo() >= 3 {
-                if legacy_aui {
-                    let combo_top = top + eps * 2. - (1. - p) * 0.4;
-                    let btm = self
-                        .chart
-                        .with_element(ui, res, UIElement::ComboNumber, None, (0., combo_top + unit_h / 2.), |ui, c| {
-                            ui.text(self.judge.combo().to_string())
-                                .pos(0., combo_top)
-                                .anchor(0.5, 0.)
+                self.chart.with_element(
+                    ui,
+                    res,
+                    UIElement::Pause,
+                    legacy_aui.then(|| (pause_center.x, pause_center.y)),
+                    (pause_center.x - pause_w * 1.5, pause_center.y - pause_h / 2.),
+                    |ui, c| {
+                        let mut r = Rect::new(pause_center.x - pause_w * 1.5, pause_center.y - pause_h / 2., pause_w, pause_h);
+                        ui.fill_rect(r, c);
+                        r.x += pause_w * 2.;
+                        ui.fill_rect(r, c);
+                    },
+                );
+                if self.judge.combo() >= 3 {
+                    if legacy_aui {
+                        let combo_top = top + eps * 2. - (1. - p) * 0.4;
+                        let btm = self
+                            .chart
+                            .with_element(ui, res, UIElement::ComboNumber, None, (0., combo_top + unit_h / 2.), |ui, c| {
+                                ui.text(self.judge.combo().to_string())
+                                    .pos(0., combo_top)
+                                    .anchor(0.5, 0.)
+                                    .color(c)
+                                    .draw_using(&PGR_FONT)
+                                    .bottom()
+                            });
+                        let combo_top = btm + 0.01;
+                        self.chart
+                            .with_element(ui, res, UIElement::Combo, None, (0., combo_top + unit_h * 0.2), |ui, c| {
+                                ui.text(if res.config.autoplay() { "AUTOPLAY" } else { "COMBO" })
+                                    .pos(0., combo_top)
+                                    .anchor(0.5, 0.)
+                                    .size(0.4)
+                                    .color(c)
+                                    .draw_using(&PGR_FONT);
+                            });
+                    } else {
+                        let combo = self.judge.combo().to_string();
+                        let ct = ui.text(&combo).size(1.0).measure().center();
+                        let combo_y = top + eps * 2. - (1. - p) * 0.4 + ct.y;
+                        let btm = self.chart.with_element(ui, res, UIElement::ComboNumber, None, (0., combo_y), |ui, c| {
+                            ui.text(&combo)
+                                .pos(0., combo_y)
+                                .anchor(0.5, 0.5)
+                                .size(1.0)
                                 .color(c)
                                 .draw_using(&PGR_FONT)
                                 .bottom()
                         });
-                    let combo_top = btm + 0.01;
-                    self.chart
-                        .with_element(ui, res, UIElement::Combo, None, (0., combo_top + unit_h * 0.2), |ui, c| {
+                        let ct = ui.text("COMBO").size(0.4).measure().center();
+                        let combo_top = btm + 0.01 + ct.y;
+                        self.chart.with_element(ui, res, UIElement::Combo, None, (0., combo_top), |ui, c| {
                             ui.text(if res.config.autoplay() { "AUTOPLAY" } else { "COMBO" })
                                 .pos(0., combo_top)
-                                .anchor(0.5, 0.)
+                                .anchor(0.5, 0.5)
                                 .size(0.4)
                                 .color(c)
                                 .draw_using(&PGR_FONT);
                         });
-                } else {
-                    let combo = self.judge.combo().to_string();
-                    let ct = ui.text(&combo).size(1.0).measure().center();
-                    let combo_y = top + eps * 2. - (1. - p) * 0.4 + ct.y;
-                    let btm = self.chart.with_element(ui, res, UIElement::ComboNumber, None, (0., combo_y), |ui, c| {
-                        ui.text(&combo)
-                            .pos(0., combo_y)
-                            .anchor(0.5, 0.5)
-                            .size(1.0)
-                            .color(c)
-                            .draw_using(&PGR_FONT)
-                            .bottom()
-                    });
-                    let ct = ui.text("COMBO").size(0.4).measure().center();
-                    let combo_top = btm + 0.01 + ct.y;
-                    self.chart.with_element(ui, res, UIElement::Combo, None, (0., combo_top), |ui, c| {
-                        ui.text(if res.config.autoplay() { "AUTOPLAY" } else { "COMBO" })
-                            .pos(0., combo_top)
-                            .anchor(0.5, 0.5)
-                            .size(0.4)
-                            .color(c)
-                            .draw_using(&PGR_FONT);
-                    });
+                    }
                 }
-            }
-            // magic to make score visible, refer to phira/src/rate.rs#L219
-            ui.text("").draw_using(&PGR_FONT);
-            let lf = -1. + margin;
-            let bt = -top - eps * 2.8 + (1. - p) * 0.4;
-            let scale_point = legacy_aui.then(|| {
-                let ct = ui.text(&res.info.name).size(0.5).measure().center();
-                (lf + ct.x, bt - ct.y)
-            });
-            self.chart.with_element(ui, res, UIElement::Name, scale_point, (lf, bt), |ui, c| {
-                ui.text(&res.info.name)
-                    .pos(lf, bt)
-                    .anchor(0., 1.)
-                    .size(0.5)
-                    .color(c)
-                    .max_width(0.8)
-                    .draw();
-            });
-
-            let scale_point = legacy_aui.then(|| {
-                let ct = ui.text(&res.info.level).size(0.5).measure().center();
-                (-lf - ct.x, bt - ct.y)
-            });
-            self.chart.with_element(ui, res, UIElement::Level, scale_point, (-lf, bt), |ui, c| {
-                ui.text(&res.info.level).pos(-lf, bt).anchor(1., 1.).size(0.5).color(c).draw();
-            });
-
-            let hw = 0.003;
-            let height = eps * 1.0;
-            let dest = (2. * res.time / res.track_length).clamp(0., 2.) as f32;
-            self.chart
-                .with_element(ui, res, UIElement::Bar, Some((-1., top + height / 2.)), (-1., top + height / 2.), |ui, color| {
-                    ui.fill_rect(Rect::new(-1., top, dest, height), semi_white(0.6));
-                    ui.fill_rect(Rect::new(-1. + dest - hw, top, hw * 2., height), WHITE);
+                // magic to make score visible, refer to phira/src/rate.rs#L219
+                ui.text("").draw_using(&PGR_FONT);
+                let lf = -1. + margin;
+                let bt = -top - eps * 2.8 + (1. - p) * 0.4;
+                let scale_point = legacy_aui.then(|| {
+                    let ct = ui.text(&res.info.name).size(0.5).measure().center();
+                    (lf + ct.x, bt - ct.y)
                 });
+                self.chart.with_element(ui, res, UIElement::Name, scale_point, (lf, bt), |ui, c| {
+                    ui.text(&res.info.name)
+                        .pos(lf, bt)
+                        .anchor(0., 1.)
+                        .size(0.5)
+                        .color(c)
+                        .max_width(0.8)
+                        .draw();
+                });
+
+                let scale_point = legacy_aui.then(|| {
+                    let ct = ui.text(&res.info.level).size(0.5).measure().center();
+                    (-lf - ct.x, bt - ct.y)
+                });
+                self.chart.with_element(ui, res, UIElement::Level, scale_point, (-lf, bt), |ui, c| {
+                    ui.text(&res.info.level).pos(-lf, bt).anchor(1., 1.).size(0.5).color(c).draw();
+                });
+
+                let hw = 0.003;
+                let height = eps * 1.0;
+                let dest = (2. * res.time / res.track_length).clamp(0., 2.) as f32;
+                self.chart
+                    .with_element(ui, res, UIElement::Bar, Some((-1., top + height / 2.)), (-1., top + height / 2.), |ui, color| {
+                        ui.fill_rect(Rect::new(-1., top, dest, height), semi_white(0.6));
+                        ui.fill_rect(Rect::new(-1. + dest - hw, top, hw * 2., height), WHITE);
+                    });
             }
         });
         Ok(())
@@ -1161,47 +1156,49 @@ impl Scene for GameScene {
                         // 成绩由 next_scene 写入 NINGBEAT_RESULT 交给 NING Beat 自己的结算页。
                         self.should_exit = true;
                         None
-                    } else { match self.mode {
-                        GameMode::Normal | GameMode::NoRetry | GameMode::View => {
-                            let historic_best = self.player.as_ref().map_or(0, |it| it.historic_best);
-                            if let Some(new_rec) = &record {
-                                if let Some(f) = &self.save_fn {
-                                    f(new_rec.clone())?;
-                                }
-                                if let Some(best) = &mut self.best_record {
-                                    best.update(new_rec);
-                                } else {
-                                    self.best_record = record.clone();
-                                }
-                                if let Some(best) = &self.best_record {
-                                    if let Some(player) = &mut self.player {
-                                        player.historic_best = player.historic_best.max(best.score as _);
+                    } else {
+                        match self.mode {
+                            GameMode::Normal | GameMode::NoRetry | GameMode::View => {
+                                let historic_best = self.player.as_ref().map_or(0, |it| it.historic_best);
+                                if let Some(new_rec) = &record {
+                                    if let Some(f) = &self.save_fn {
+                                        f(new_rec.clone())?;
+                                    }
+                                    if let Some(best) = &mut self.best_record {
+                                        best.update(new_rec);
+                                    } else {
+                                        self.best_record = record.clone();
+                                    }
+                                    if let Some(best) = &self.best_record {
+                                        if let Some(player) = &mut self.player {
+                                            player.historic_best = player.historic_best.max(best.score as _);
+                                        }
                                     }
                                 }
+                                Some(NextScene::Overlay(Box::new(EndingScene::new(
+                                    self.res.background.clone(),
+                                    self.res.illustration.clone(),
+                                    self.res.player.clone(),
+                                    self.res.icons.clone(),
+                                    self.res.icon_retry.clone(),
+                                    self.res.icon_proceed.clone(),
+                                    self.res.mod_icons.clone(),
+                                    self.res.info.clone(),
+                                    self.judge.result(),
+                                    &self.res.config,
+                                    self.res.res_pack.ending.clone(),
+                                    self.upload_fn.as_ref().map(Arc::clone),
+                                    self.player.as_ref().map(|it| it.rks),
+                                    historic_best,
+                                    record_data,
+                                    self.best_record.clone(),
+                                    if self.res.config.show_avg_fps { self.get_avg_fps() } else { None },
+                                )?)))
                             }
-                            Some(NextScene::Overlay(Box::new(EndingScene::new(
-                                self.res.background.clone(),
-                                self.res.illustration.clone(),
-                                self.res.player.clone(),
-                                self.res.icons.clone(),
-                                self.res.icon_retry.clone(),
-                                self.res.icon_proceed.clone(),
-                                self.res.mod_icons.clone(),
-                                self.res.info.clone(),
-                                self.judge.result(),
-                                &self.res.config,
-                                self.res.res_pack.ending.clone(),
-                                self.upload_fn.as_ref().map(Arc::clone),
-                                self.player.as_ref().map(|it| it.rks),
-                                historic_best,
-                                record_data,
-                                self.best_record.clone(),
-                                if self.res.config.show_avg_fps { self.get_avg_fps() } else { None },
-                            )?)))
+                            GameMode::TweakOffset => Some(NextScene::PopWithResult(Box::new(None::<f32>))),
+                            GameMode::Exercise => None,
                         }
-                        GameMode::TweakOffset => Some(NextScene::PopWithResult(Box::new(None::<f32>))),
-                        GameMode::Exercise => None,
-                    } };
+                    };
                 }
                 self.res.alpha = (1. - (t / AFTER_TIME).min(1.).powi(2)) as f32;
                 self.res.track_length
