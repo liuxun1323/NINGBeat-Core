@@ -1,0 +1,75 @@
+name: iOS Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  check-ios:
+    name: Clippy (aarch64-apple-ios)
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain (pinned by rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-apple-ios
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: "true"
+          cache-all-crates: "true"
+
+      - name: Clippy
+        run: cargo clippy --all-targets --workspace --target aarch64-apple-ios -- -D warnings
+
+  build-ios:
+    name: Build libphira.a (iOS arm64)
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain (pinned by rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-apple-ios
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: "true"
+          cache-all-crates: "true"
+
+      - name: Build
+        run: cargo build --release -p phira --target aarch64-apple-ios
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          cp target/aarch64-apple-ios/release/libphira.a out/ 2>/dev/null || true
+          cp target/aarch64-apple-ios/release/libphira.dylib out/ 2>/dev/null || true
+          ls -la out/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libphira-ios-arm64
+          path: out/
